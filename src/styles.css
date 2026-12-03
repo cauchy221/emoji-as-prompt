@@ -142,8 +142,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .chip span { font-size: 24px; line-height: 1.2; }
 .chip sup { font-size: 12px; font-weight: 700; color: var(--purple); }
 .chip small { font-size: 11px; line-height: 1.2; text-align: center; color: var(--purple); }
+.chip.tone { padding: 8px 12px; font-size: 15px; font-weight: 600; color: var(--purple); }
 .tray-error { font-size: 13px; color: #ff3b30; }
-.applied { flex: 1; font-size: 15px; color: var(--secondary); }
+.applied { flex: 1; font-size: 15px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .undo { height: 34px; padding: 0 14px; border-radius: 17px; background: var(--purple-soft); color: var(--purple); font-size: 15px; font-weight: 600; }
 .round { width: 38px; height: 38px; border-radius: 50%; font-size: 17px; font-weight: 600; }
 .round.cancel { background: #e5e5ea; }
@@ -169,6 +170,21 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .style-row.disabled button { opacity: 0.35; pointer-events: none; }
 .sparkle { font-size: 15px; margin-right: 4px; }
 .style-row .more { color: var(--purple); }
+
+/* The 'list' and 'typed' methods (see settings.js) */
+.style-row .tone, .style-row .go {
+  width: auto; height: 32px; margin-right: 6px; padding: 0 12px; border-radius: 16px;
+  background: #fff; font-size: 15px;
+}
+.style-row .go { color: var(--purple); font-weight: 600; }
+.style-row .go:disabled { opacity: 0.35; }
+.style-row .instruction {
+  flex: 1; min-width: 0; height: 32px; margin-right: 6px; padding: 0 12px;
+  border: 0; border-radius: 16px; outline: 0; background: #fff;
+  font: inherit; font-size: 16px; /* under 16px, iPhone zooms in when the box is tapped */
+  -webkit-user-select: text; user-select: text; /* iPhone won't type into it otherwise */
+}
+.style-row.disabled input { opacity: 0.35; pointer-events: none; }
 
 .keys { display: flex; flex-direction: column; gap: 12px; height: 216px; padding: 0 3px 8px; }
 .row { display: flex; justify-content: center; gap: 6px; }

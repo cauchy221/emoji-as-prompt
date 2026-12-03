@@ -1,6 +1,7 @@
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { restyle } from './server/restyle.js';
+import { saveResults } from './study/save.js';
 
 // Adds POST /api/restyle to the dev server. Claude is called from here,
 // so the API key stays on your computer and never reaches the browser.
@@ -24,8 +25,6 @@ function restyleApi() {
   };
 }
 
-export default defineConfig(({ mode }) => {
-  // ANTHROPIC_API_KEY comes from your shell, or from a .env file (see .env.example).
-  Object.assign(process.env, loadEnv(mode, process.cwd(), 'ANTHROPIC_'));
-  return { plugins: [react(), restyleApi()] };
+export default defineConfig({
+  plugins: [react(), restyleApi(), saveResults()],
 });

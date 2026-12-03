@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import EmojiPicker, { Categories } from 'emoji-picker-react';
+import { METHOD } from './settings';
 
 // The ✨ row already shows recent emoji, so hide the picker's own "Frequently Used"
 // section. It also pushed the grid down after the first pick, so taps missed.
@@ -15,6 +16,10 @@ const NUMBERS = ['1234567890', '-/:;()$&@"', ".,?!'"];
 // onboarding check, whose meaning differs most between age groups.
 const STARTER_EMOJI = ['💼', '✍️', '💪', '🤩', '😭', '💀', '🙂', '👍'];
 
+// The 'list' method: one fixed tone at a time, like the tone buttons in today's
+// phone keyboards and writing tools (Apple, Gboard, Samsung, WhatsApp).
+const TONES = ['Friendly', 'Professional', 'Casual', 'Funny', 'Supportive', 'Excited'];
+
 // Keys act the moment a finger touches them, like a real keyboard, instead of on
 // release. On phones this removes the tap delay and lets two thumbs type at once.
 const press = (action) => ({
@@ -26,7 +31,7 @@ const press = (action) => ({
 
 // Modes: 'abc' letters, '123' numbers, 'emoji' types emoji,
 // 'style' = emoji picker opened from the ✨ row's + button (picking adds a style).
-export default function Keyboard({ onType, onBackspace, onStyle, canStyle, locked }) {
+export default function Keyboard({ onType, onBackspace, onStyle, canStyle, styling }) {
   const [mode, setMode] = useState('abc');
   const [shift, setShift] = useState(false);
   // The ✨ row: emoji picked from the full picker move to the front.
@@ -34,13 +39,24 @@ export default function Keyboard({ onType, onBackspace, onStyle, canStyle, locke
   const showPicker = mode === 'emoji' || mode === 'style';
   const rows = mode === '123' ? NUMBERS : LETTERS;
 
+  // The 'typed' method: while styling, the keys write the instruction instead of the message.
+  const [instruction, setInstruction] = useState('');
+  const writing = METHOD === 'typed' && styling;
+  const type = writing ? (text) => setInstruction(instruction + text) : onType;
+  const backspace = writing ? () => setInstruction(Array.from(instruction).slice(0, -1).join('')) : onBackspace;
+  const submit = () => instruction.trim() && onStyle(instruction.trim());
+
+  useEffect(() => {
+    if (!styling) setInstruction(''); // each new style starts with an empty box
+  }, [styling]);
+
   function typeKey(char) {
-    onType(shift ? char.toUpperCase() : char);
+    type(shift ? char.toUpperCase() : char);
     setShift(false);
   }
 
   function pickEmoji(emoji) {
-    mode === 'style' ? onStyle(emoji) : onType(emoji);
+    mode === 'style' ? onStyle(emoji) : type(emoji);
     setStyleRow([emoji, ...styleRow.filter((e) => e !== emoji)].slice(0, 10));
   }
 
@@ -52,16 +68,43 @@ export default function Keyboard({ onType, onBackspace, onStyle, canStyle, locke
 
   return (
     // preventDefault stops buttons from stealing focus, so the text selection survives.
+    // While styling, the keys are greyed out, except when they are needed to write a typed instruction.
     <div
-      className={`keyboard ${locked && mode !== 'style' ? 'locked' : ''}`}
+      className={`keyboard ${styling && !writing && mode !== 'style' ? 'locked' : ''}`}
       onMouseDown={(e) => e.preventDefault()}
     >
       <div className={`style-row ${canStyle ? '' : 'disabled'}`}>
         <span className="sparkle">✨</span>
-        {styleRow.map((emoji) => (
-          <button key={emoji} onClick={() => onStyle(emoji)}>{emoji}</button>
-        ))}
-        <button className="more" aria-label="More emoji" onClick={() => setMode(mode === 'style' ? 'abc' : 'style')} />
+
+        {METHOD === 'emoji' && (
+          <>
+            {styleRow.map((emoji) => (
+              <button key={emoji} onClick={() => onStyle(emoji)}>{emoji}</button>
+            ))}
+            <button className="more" aria-label="More emoji" onClick={() => setMode(mode === 'style' ? 'abc' : 'style')} />
+          </>
+        )}
+
+        {METHOD === 'list' &&
+          TONES.map((tone) => (
+            <button key={tone} className="tone" onClick={() => onStyle(tone)}>{tone}</button>
+          ))}
+
+        {METHOD === 'typed' && (
+          <>
+            <input
+              className="instruction"
+              inputMode="none" // our keyboard types here, not the phone's
+              placeholder="Describe how it should sound"
+              value={instruction}
+              onMouseDown={(e) => e.stopPropagation()} // let this box take focus
+              onFocus={() => !styling && onStyle('')} // tapping the box starts styling
+              onChange={(e) => setInstruction(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && submit()}
+            />
+            <button className="go" disabled={!instruction.trim()} onClick={submit}>Go</button>
+          </>
+        )}
       </div>
 
       <div className={`keys ${mode}`}>
@@ -85,7 +128,7 @@ export default function Keyboard({ onType, onBackspace, onStyle, canStyle, locke
                 <button className={`key fn ${shift ? 'on' : ''}`} {...press(() => setShift(!shift))}>⇧</button>
               )}
               {[...rows[2]].map(key)}
-              <button className="key fn" {...press(onBackspace)}>⌫</button>
+              <button className="key fn" {...press(backspace)}>⌫</button>
             </div>
           </>
         )}
@@ -99,11 +142,11 @@ export default function Keyboard({ onType, onBackspace, onStyle, canStyle, locke
           ) : (
             <>
               {!showPicker && <button className="key fn" {...press(() => setMode('emoji'))}>😀</button>}
-              <button className="key space" {...press(() => onType(' '))}>space</button>
+              <button className="key space" {...press(() => type(' '))}>space</button>
               {showPicker ? (
-                <button className="key fn" {...press(onBackspace)}>⌫</button>
+                <button className="key fn" {...press(backspace)}>⌫</button>
               ) : (
-                <button className="key fn return" {...press(() => onType('\n'))}>return</button>
+                <button className="key fn return" {...press(writing ? submit : () => onType('\n'))}>return</button>
               )}
             </>
           )}

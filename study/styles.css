@@ -1,0 +1,28 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; background: #f2f2f7; color: #1c1c1e; }
+
+.study { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 24px; min-height: 100vh; padding: 24px; }
+.panel { width: 340px; padding: 24px; border-radius: 16px; background: #fff; line-height: 1.45; }
+h1 { margin: 0 0 12px; font-size: 26px; }
+.note { color: #8e8e93; font-size: 14px; }
+.target { font-size: 22px; font-weight: 700; color: #af52de; }
+.bubble { padding: 10px 14px; border-radius: 18px; }
+.bubble.them { background: #e5e5ea; }
+.bubble.original { border: 1px solid #c7c7cc; }
+.bubble.sent { background: #007aff; color: #fff; }
+.debug { margin-top: 16px; padding: 10px 12px; border-radius: 10px; background: #fff8d6; font: 13px/1.5 ui-monospace, Menlo, monospace; }
+.debug p { margin: 0; }
+
+button { font: inherit; padding: 10px 20px; border: 0; border-radius: 10px; background: #af52de; color: #fff; cursor: pointer; }
+button:disabled { opacity: 0.35; cursor: default; }
+input { font: inherit; width: 80px; margin-left: 10px; padding: 6px 8px; }
+
+.scale { display: flex; gap: 6px; }
+.scale button { flex: 1; padding: 10px 0; background: #e5e5ea; color: #1c1c1e; }
+.scale button.on, .scale button:hover { background: #af52de; color: #fff; }
+.ends { display: flex; justify-content: space-between; color: #8e8e93; font-size: 13px; }
+.question { margin-bottom: 14px; }
+.question p { margin-bottom: 6px; }
+
+/* The app, in its iPhone frame */
+iframe { width: 440px; height: calc(100vh - 48px); border: 0; border-radius: 16px; background: #000; }

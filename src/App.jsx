@@ -1,20 +1,25 @@
 import { useEffect, useState } from 'react';
 import Onboarding from './Onboarding';
 import Chat from './Chat';
+import { METHOD, PROFILE, report } from './settings';
+
+// Only the emoji method reads emoji differently per person, so only it needs onboarding.
+const NEEDS_PROFILE = METHOD === 'emoji';
 
 export default function App() {
   // Nothing is saved, so refreshing the page starts again from onboarding.
-  const [profile, setProfile] = useState(null);
-  const [onboarding, setOnboarding] = useState(true);
+  const [profile, setProfile] = useState(PROFILE);
+  const [onboarding, setOnboarding] = useState(NEEDS_PROFILE && !PROFILE);
 
   function finishOnboarding(newProfile) {
     setProfile(newProfile);
     setOnboarding(false);
+    report({ type: 'profile', profile: newProfile });
   }
 
   return (
     <PhoneFrame>
-      {profile && <Chat profile={profile} onEditProfile={() => setOnboarding(true)} />}
+      {(profile || !NEEDS_PROFILE) && <Chat profile={profile} onEditProfile={() => setOnboarding(true)} />}
       {onboarding && <Onboarding initial={profile} onDone={finishOnboarding} />}
     </PhoneFrame>
   );

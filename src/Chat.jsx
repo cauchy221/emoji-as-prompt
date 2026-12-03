@@ -1,21 +1,28 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Keyboard from './Keyboard';
+import { METHOD, MESSAGES, DRAFT, report } from './settings';
 
 // Splits text into visible characters, so an emoji like 🏴‍☠️ is deleted as one.
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
+const SAMPLE_MESSAGES = [
+  { from: 'them', text: 'hey are we still on for dinner tonight?' },
+  { from: 'them', text: 'i booked the table for 7 🍝' },
+];
+
 export default function Chat({ profile, onEditProfile }) {
-  const [messages, setMessages] = useState([
-    { from: 'them', text: 'hey are we still on for dinner tonight?' },
-    { from: 'them', text: 'i booked the table for 7 🍝' },
-  ]);
-  const [draft, setDraft] = useState('');
-  // While styling: the part of the draft being restyled, and the emoji picked so far.
-  // Shape: { start, end, picks: [{ emoji, count }] }, or null when not styling.
+  const [messages, setMessages] = useState(MESSAGES ?? SAMPLE_MESSAGES);
+  const [draft, setDraft] = useState(DRAFT);
+  // While styling: the part of the draft being restyled, and the style so far.
+  // Shape: { start, end } plus, depending on the method,
+  //   emoji: picks: [{ emoji, count }]
+  //   list:  tone: 'Friendly'
+  //   typed: instruction: 'more sorry' ('' while it is still being written)
+  // or null when not styling.
   const [styling, setStyling] = useState(null);
-  // Claude's answer for the current picks: { readings, rewrite }, or { error }, or null while waiting.
+  // Claude's answer for the current style: { rewrite } (plus readings for emoji), or { error }, or null while waiting.
   const [preview, setPreview] = useState(null);
-  // Each applied style, so it can be undone: { before, after, start, end, picks }.
+  // Each applied style, so it can be undone: { before, after, start, end, label }.
   const [applied, setApplied] = useState([]);
 
   const inputRef = useRef(null);
@@ -39,27 +46,28 @@ export default function Chat({ profile, onEditProfile }) {
     listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [messages]);
 
-  // Ask Claude for a preview whenever the picks change. The short wait means
+  // Ask Claude for a preview whenever the style changes. The short wait means
   // tapping 😭 three times quickly sends one request, not three.
   useEffect(() => {
-    if (!styling) return;
+    if (!styling || styling.instruction === '') return; // typed: nothing to send until Go
     const request = new AbortController();
     const timer = setTimeout(async () => {
       try {
         const res = await fetch('/api/restyle', {
           method: 'POST',
-          body: JSON.stringify({ profile, messages, draft, ...styling }),
+          body: JSON.stringify({ method: METHOD, profile, messages, draft, ...styling }),
           signal: request.signal,
         });
         const data = await res.json();
         setPreview(res.ok ? data : { error: data.error });
+        if (res.ok) report({ type: 'preview' });
       } catch (error) {
         if (error.name !== 'AbortError') setPreview({ error: error.message });
       }
     }, 500);
     return () => {
       clearTimeout(timer);
-      request.abort(); // the picks changed, so this answer is no longer wanted
+      request.abort(); // the style changed, so this answer is no longer wanted
     };
   }, [styling]);
 
@@ -86,30 +94,41 @@ export default function Chat({ profile, onEditProfile }) {
     if (!draft.trim()) return;
     setMessages([...messages, { from: 'me', text: draft.trim() }]);
     setDraft('');
+    report({ type: 'send', text: draft.trim() });
   }
 
-  // ---- Styling with emoji ----
+  // ---- Styling ----
 
-  // Every change to the picks throws away the old preview.
+  // Every change to the style throws away the old preview.
   function updateStyling(next) {
     setStyling(next);
     setPreview(null);
+    if (next) report({ type: 'style' });
   }
 
-  // The first style emoji fixes what gets restyled: the selected text,
-  // or the whole message if nothing is selected. Tapping again adds to the count.
-  function addStyle(emoji) {
+  // The first style fixes what gets restyled: the selected text,
+  // or the whole message if nothing is selected. After that:
+  //   emoji: each tap adds one (😭 three times = stronger)
+  //   list:  a new tone replaces the old one
+  //   typed: the instruction is set when they tap Go
+  function addStyle(value) {
     if (!draft.trim()) return;
     let target = styling;
     if (!target) {
       const { selectionStart: start, selectionEnd: end } = inputRef.current;
-      target = start === end ? { start: 0, end: draft.length, picks: [] } : { start, end, picks: [] };
+      target = start === end ? { start: 0, end: draft.length } : { start, end };
     }
-    const existing = target.picks.find((p) => p.emoji === emoji);
-    const picks = existing
-      ? target.picks.map((p) => (p === existing ? { ...p, count: p.count + 1 } : p))
-      : [...target.picks, { emoji, count: 1 }];
-    updateStyling({ ...target, picks });
+    if (METHOD === 'list') return updateStyling({ ...target, tone: value });
+    if (METHOD === 'typed') return updateStyling({ ...target, instruction: value });
+
+    const picks = target.picks ?? [];
+    const existing = picks.find((p) => p.emoji === value);
+    updateStyling({
+      ...target,
+      picks: existing
+        ? picks.map((p) => (p === existing ? { ...p, count: p.count + 1 } : p))
+        : [...picks, { emoji: value, count: 1 }],
+    });
   }
 
   // Tapping a picked emoji in the tray takes one away: ×3 → ×2 → ×1 → removed.
@@ -126,11 +145,12 @@ export default function Chat({ profile, onEditProfile }) {
   }
 
   function applyStyling() {
-    const { start, end, picks } = styling;
+    const { start, end } = styling;
     const after = draft.slice(0, start) + preview.rewrite + draft.slice(end);
-    setApplied([...applied, { before: draft, after, start, end, picks }]);
+    setApplied([...applied, { before: draft, after, start, end, label: styleLabel(styling) }]);
     replaceRange(start, end, preview.rewrite);
     updateStyling(null);
+    report({ type: 'apply' });
   }
 
   // Undo is offered only while the text is exactly what the last style produced,
@@ -152,7 +172,11 @@ export default function Chat({ profile, onEditProfile }) {
           <div className="avatar">A</div>
           Alex ›
         </div>
-        <button className="profile-btn" onClick={onEditProfile}>👤 {profile.age}</button>
+        {profile ? (
+          <button className="profile-btn" onClick={onEditProfile}>👤 {profile.age}</button>
+        ) : (
+          <span className="profile-btn" />
+        )}
       </header>
 
       <div className="messages" ref={listRef}>
@@ -169,7 +193,7 @@ export default function Chat({ profile, onEditProfile }) {
             // Read-only while styling: the highlighted part shows Claude's preview once it arrives.
             <div className="input">
               {draft.slice(0, styling.start)}
-              <mark className={preview ? '' : 'waiting'}>
+              <mark className={!preview && styling.instruction !== '' ? 'waiting' : ''}>
                 {preview?.rewrite ?? draft.slice(styling.start, styling.end)}
               </mark>
               {draft.slice(styling.end)}
@@ -199,13 +223,14 @@ export default function Chat({ profile, onEditProfile }) {
       {styling && (
         <div className="tray">
           <div className="picks">
-            {styling.picks.map(({ emoji, count }, i) => (
+            {styling.picks?.map(({ emoji, count }, i) => (
               <button key={emoji} className="chip" title="Tap to remove one" onClick={() => removeStyle(emoji)}>
                 <span>{emoji}{count > 1 && <sup>×{count}</sup>}</span>
                 {/* How Claude read this emoji for this user */}
                 <small>{preview?.readings?.[i]?.meaning ?? '…'}</small>
               </button>
             ))}
+            {styling.tone && <span className="chip tone">{styling.tone}</span>}
             {preview?.error && <span className="tray-error">Couldn't restyle. Try again.</span>}
           </div>
           <button className="round cancel" onClick={cancelStyling}>✕</button>
@@ -215,9 +240,7 @@ export default function Chat({ profile, onEditProfile }) {
 
       {canUndo && (
         <div className="tray">
-          <span className="applied">
-            Applied {lastApplied.picks.map((p) => p.emoji + (p.count > 1 ? `×${p.count}` : '')).join(' ')}
-          </span>
+          <span className="applied">Applied {lastApplied.label}</span>
           <button className="undo" onClick={undo}>↩︎ Undo</button>
         </div>
       )}
@@ -227,8 +250,14 @@ export default function Chat({ profile, onEditProfile }) {
         onBackspace={backspace}
         onStyle={addStyle}
         canStyle={draft.trim() !== ''}
-        locked={styling !== null}
+        styling={styling !== null}
       />
     </div>
   );
+}
+
+// How a style is named in the Undo strip: "💀×3 😭", "Friendly", or "“more sorry”".
+function styleLabel({ picks, tone, instruction }) {
+  if (picks) return picks.map((p) => p.emoji + (p.count > 1 ? `×${p.count}` : '')).join(' ');
+  return tone ?? `“${instruction}”`;
 }
