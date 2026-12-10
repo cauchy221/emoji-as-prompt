@@ -147,10 +147,11 @@ export default function Chat({ profile, onEditProfile }) {
   function applyStyling() {
     const { start, end } = styling;
     const after = draft.slice(0, start) + preview.rewrite + draft.slice(end);
-    setApplied([...applied, { before: draft, after, start, end, label: styleLabel(styling) }]);
+    const label = styleLabel(styling);
+    setApplied([...applied, { before: draft, after, start, end, label }]);
     replaceRange(start, end, preview.rewrite);
     updateStyling(null);
-    report({ type: 'apply' });
+    report({ type: 'apply', style: label, text: after });
   }
 
   // Undo is offered only while the text is exactly what the last style produced,

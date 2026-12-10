@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { SCENARIOS } from './scenarios';
 
-// Open /study/?debug to see the clocks while testing.
-const DEBUG = new URLSearchParams(window.location.search).has('debug');
-
 const METHODS = ['emoji', 'list', 'typed'];
+// Which method comes first is set by the link, e.g. /study/?first=list. The other two follow
+// in the same rotation (emoji → list → typed → emoji), so three people with the three links
+// cover every order once (a Latin square).
+const FIRST = METHODS.find((m) => m === new URLSearchParams(window.location.search).get('first')) ?? 'emoji';
+
 const NAMES = { emoji: 'Emoji', list: 'Tone list', typed: 'Typed description' };
 const HOW = {
-  emoji: 'Select the words to change (or nothing, for the whole message), then tap emoji in the ✨ row. Tap an emoji again for a stronger tone, or tap different emoji to mix tones.',
+  emoji: 'Select the words to change (or nothing, for the whole message), then tap emoji in the ✨ row, or tap + at the end of the row to see all emoji and search them. Tap an emoji again for a stronger tone, or tap different emoji to mix tones.',
   list: 'Select the words to change (or nothing, for the whole message), then tap a tone in the ✨ row.',
   typed: 'Select the words to change (or nothing, for the whole message), then tap the box in the ✨ row, describe how it should sound, and tap Go.',
 };
@@ -16,12 +18,13 @@ const HOW = {
 // answered from 1 (strongly disagree) to 7 (strongly agree). "System" is replaced by "method".
 const UMUX_LITE = ["This method's capabilities meet my requirements.", 'This method is easy to use.'];
 
-// Everything participant n does, in order. One block per method: practice, an easy task,
-// a hard task, then UMUX-Lite. The method order shifts by one for each person (a Latin square),
-// so across every three people each method goes first once and meets each scenario once.
-function plan(n) {
-  return [0, 1, 2].flatMap((i) => {
-    const method = METHODS[(n - 1 + i) % 3];
+// Everything a participant does, in order. One block per method: practice, an easy task,
+// a hard task, then UMUX-Lite. The scenarios keep their place while the methods rotate,
+// so across the three orders each method meets each scenario once.
+// Optional feedback comes last.
+function plan(first) {
+  const blocks = [0, 1, 2].flatMap((i) => {
+    const method = METHODS[(METHODS.indexOf(first) + i) % 3];
     return [
       { kind: 'practice', method, block: i + 1 },
       { kind: 'task', method, number: 2 * i + 1, id: `easy-${i + 1}`, scenario: SCENARIOS.easy[i] },
@@ -29,6 +32,7 @@ function plan(n) {
       { kind: 'usability', method },
     ];
   });
+  return [...blocks, { kind: 'feedback' }];
 }
 
 // The app's address for a method, with the scenario's chat and the person's profile if given.
@@ -46,9 +50,9 @@ function appUrl(method, scenario, profile) {
 // The task time runs from the chat appearing (they already read it on the task card) to their
 // last ✓, the version they kept. So a slow tap on Send doesn't count. If they never applied
 // a style, it ends at Send.
-function measure(events, now) {
+function measure(events) {
   const end =
-    events.findLast((e) => e.type === 'apply')?.seconds ?? events.find((e) => e.type === 'send')?.seconds ?? now;
+    events.findLast((e) => e.type === 'apply')?.seconds ?? events.find((e) => e.type === 'send')?.seconds;
   const counted = events.filter((e) => e.seconds <= end);
   let waiting = 0;
   let lastChange = 0;
@@ -78,7 +82,7 @@ export default function Study() {
   }, []);
 
   if (!participant) return <Setup onStart={setParticipant} />;
-  const step = plan(participant)[index];
+  const step = plan(FIRST)[index];
   if (!step) return <End />;
 
   // Saves a finished task or questionnaire to study/results.jsonl, then moves on.
@@ -92,26 +96,35 @@ export default function Study() {
 
   if (step.kind === 'practice') return <Practice key={index} step={step} profile={profile} onDone={next} />;
   if (step.kind === 'task') return <Task key={index} step={step} profile={profile} onDone={next} />;
-  return <Usability key={index} step={step} onDone={next} />;
+  if (step.kind === 'usability') return <Usability key={index} step={step} onDone={next} />;
+  return <Feedback onDone={next} />;
 }
 
 function Setup({ onStart }) {
-  const [n, setN] = useState('');
-  const valid = Number(n) >= 1;
+  const [name, setName] = useState('');
+  const [starting, setStarting] = useState(false);
+
+  async function start() {
+    setStarting(true); // so a double click doesn't start twice
+    const res = await fetch('/api/start', { method: 'POST', body: JSON.stringify({ name: name.trim(), first: FIRST }) });
+    onStart((await res.json()).participant);
+  }
+
   return (
     <div className="study">
       <div className="panel">
-        <h1>User study</h1>
+        <h1>Emoji as Prompts</h1>
+        <p>
+          Thanks for helping! You will try three ways to change the tone of a text message. It takes about
+          20 minutes. We are testing the tools, not you.
+        </p>
+        <p>Please use a laptop or desktop computer, not a phone.</p>
+        <p className="note">Your name is only used to tell sessions apart. It will not appear in any report.</p>
         <label>
-          Participant number
-          <input type="number" min="1" value={n} onChange={(e) => setN(e.target.value)} />
+          Your name
+          <input value={name} onChange={(e) => setName(e.target.value)} />
         </label>
-        {valid && (
-          <p className="note">
-            Method order: {plan(Number(n)).filter((s) => s.kind === 'practice').map((s) => NAMES[s.method]).join(' → ')}
-          </p>
-        )}
-        <button disabled={!valid} onClick={() => onStart(Number(n))}>Start</button>
+        <button disabled={!name.trim() || starting} onClick={start}>Start</button>
       </div>
     </div>
   );
@@ -143,6 +156,7 @@ function Task({ step, profile, onDone }) {
   const [phase, setPhase] = useState('card');
   const [src] = useState(() => appUrl(step.method, scenario, profile)); // fixed, so the chat never reloads
   const [sent, setSent] = useState('');
+  const [rating, setRating] = useState(null);
   const frame = useRef(null);
   const loadedAt = useRef(null);
   const events = useRef([]);
@@ -150,7 +164,7 @@ function Task({ step, profile, onDone }) {
   useEffect(() => {
     const onMessage = (e) => {
       if (e.source !== frame.current?.contentWindow) return;
-      events.current.push({ type: e.data.type, seconds: (performance.now() - loadedAt.current) / 1000 });
+      events.current.push({ ...e.data, seconds: (performance.now() - loadedAt.current) / 1000 });
       if (e.data.type === 'send') {
         setSent(e.data.text);
         setPhase('rating');
@@ -160,8 +174,19 @@ function Task({ step, profile, onDone }) {
     return () => window.removeEventListener('message', onMessage);
   }, []);
 
-  const rate = (rating) =>
-    onDone({ kind: 'task', scenario: step.id, target: scenario.target, ...measure(events.current), text: sent, rating });
+  function finish() {
+    const applies = events.current.filter((e) => e.type === 'apply');
+    onDone({
+      kind: 'task',
+      scenario: step.id,
+      target: scenario.target,
+      ...measure(events.current),
+      styles: applies.map((e) => e.style), // each style they applied: "💀×3 😭", "Friendly", or "“a bit annoyed”"
+      appliedText: applies.at(-1)?.text, // the message right after their last ✓ (if it differs from text, they edited by hand)
+      text: sent,
+      rating,
+    });
+  }
 
   const header = <p className="note">Task {step.number} of 6 · {NAMES[step.method]}</p>;
   const target = (
@@ -199,7 +224,6 @@ function Task({ step, profile, onDone }) {
           {header}
           {target}
           <p>Tap Send when it sounds right.</p>
-          {DEBUG && <Clock loadedAt={loadedAt} events={events} />}
         </div>
         <iframe ref={frame} src={src} title="App" onLoad={() => (loadedAt.current = performance.now())} />
       </div>
@@ -217,29 +241,10 @@ function Task({ step, profile, onDone }) {
         <p>
           How close is what you sent to <b>{scenario.target.toLowerCase()}</b>?
         </p>
-        <Scale points={7} onPick={rate} />
+        <Scale points={7} value={rating} onPick={setRating} />
         <p className="ends"><span>Not at all</span><span>Exactly</span></p>
-        {DEBUG && <pre className="debug">{JSON.stringify(measure(events.current), null, 1)}</pre>}
+        <button disabled={!rating} onClick={finish}>Next</button>
       </div>
-    </div>
-  );
-}
-
-// Debug only: live clocks and everything the app reported so far.
-function Clock({ loadedAt, events }) {
-  const [now, setNow] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => loadedAt.current && setNow((performance.now() - loadedAt.current) / 1000), 100);
-    return () => clearInterval(timer);
-  }, []);
-  const m = measure(events.current, now);
-  return (
-    <div className="debug">
-      <p>Clock: {now.toFixed(1)}s</p>
-      <p>Task time (until last ✓): {m.seconds}s, waiting for previews: {m.waitingSeconds}s</p>
-      {events.current.map((e, i) => (
-        <p key={i}>{e.seconds.toFixed(1)}s {e.type}</p>
-      ))}
     </div>
   );
 }
@@ -278,12 +283,38 @@ function Scale({ points, value, onPick }) {
   );
 }
 
+// Optional, in their own words.
+function Feedback({ onDone }) {
+  const [prefer, setPrefer] = useState(null);
+  const [why, setWhy] = useState('');
+  const [confusing, setConfusing] = useState('');
+  return (
+    <div className="study">
+      <div className="panel">
+        <h1>Last step</h1>
+        <p className="note">All optional. Skip anything you like.</p>
+        <p>Which method would you actually use?</p>
+        <div className="scale">
+          {METHODS.map((m) => (
+            <button key={m} className={m === prefer ? 'on' : ''} onClick={() => setPrefer(m)}>{NAMES[m]}</button>
+          ))}
+        </div>
+        <p>Why?</p>
+        <textarea value={why} onChange={(e) => setWhy(e.target.value)} />
+        <p>Was anything confusing or annoying?</p>
+        <textarea value={confusing} onChange={(e) => setConfusing(e.target.value)} />
+        <button onClick={() => onDone({ kind: 'feedback', prefer, why, confusing })}>Finish</button>
+      </div>
+    </div>
+  );
+}
+
 function End() {
   return (
     <div className="study">
       <div className="panel">
         <h1>Done. Thank you!</h1>
-        <p className="note">Saved in study/results.jsonl</p>
+        <p>Your answers are saved. You can close this page.</p>
       </div>
     </div>
   );

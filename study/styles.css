@@ -10,12 +10,11 @@ h1 { margin: 0 0 12px; font-size: 26px; }
 .bubble.them { background: #e5e5ea; }
 .bubble.original { border: 1px solid #c7c7cc; }
 .bubble.sent { background: #007aff; color: #fff; }
-.debug { margin-top: 16px; padding: 10px 12px; border-radius: 10px; background: #fff8d6; font: 13px/1.5 ui-monospace, Menlo, monospace; }
-.debug p { margin: 0; }
 
 button { font: inherit; padding: 10px 20px; border: 0; border-radius: 10px; background: #af52de; color: #fff; cursor: pointer; }
 button:disabled { opacity: 0.35; cursor: default; }
-input { font: inherit; width: 80px; margin-left: 10px; padding: 6px 8px; }
+input, textarea { display: block; width: 100%; margin: 6px 0 16px; padding: 8px 10px; font: inherit; border: 1px solid #c7c7cc; border-radius: 8px; }
+textarea { height: 70px; resize: vertical; }
 
 .scale { display: flex; gap: 6px; }
 .scale button { flex: 1; padding: 10px 0; background: #e5e5ea; color: #1c1c1e; }

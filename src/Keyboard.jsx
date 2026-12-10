@@ -68,10 +68,11 @@ export default function Keyboard({ onType, onBackspace, onStyle, canStyle, styli
 
   return (
     // preventDefault stops buttons from stealing focus, so the text selection survives.
+    // Text boxes (the typed instruction, the emoji search) still take focus when tapped.
     // While styling, the keys are greyed out, except when they are needed to write a typed instruction.
     <div
       className={`keyboard ${styling && !writing && mode !== 'style' ? 'locked' : ''}`}
-      onMouseDown={(e) => e.preventDefault()}
+      onMouseDown={(e) => e.target.tagName !== 'INPUT' && e.preventDefault()}
     >
       <div className={`style-row ${canStyle ? '' : 'disabled'}`}>
         <span className="sparkle">✨</span>
@@ -97,7 +98,6 @@ export default function Keyboard({ onType, onBackspace, onStyle, canStyle, styli
               inputMode="none" // our keyboard types here, not the phone's
               placeholder="Describe how it should sound"
               value={instruction}
-              onMouseDown={(e) => e.stopPropagation()} // let this box take focus
               onFocus={() => !styling && onStyle('')} // tapping the box starts styling
               onChange={(e) => setInstruction(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && submit()}
@@ -115,7 +115,7 @@ export default function Keyboard({ onType, onBackspace, onStyle, canStyle, styli
             height={160}
             onEmojiClick={(data) => pickEmoji(data.emoji)}
             categories={PICKER_CATEGORIES}
-            searchDisabled
+            autoFocusSearch={false} // on phones, focusing it would pop up the phone's own keyboard
             skinTonesDisabled
             previewConfig={{ showPreview: false }}
           />

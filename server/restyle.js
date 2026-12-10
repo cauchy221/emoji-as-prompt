@@ -25,7 +25,7 @@ function answerSchema(method) {
 
 // Fills the {{placeholders}} in the method's prompt. Read on every call, so edits
 // to a prompt take effect without restarting the server.
-export function buildPrompt({ method, profile, messages, draft, start, end, picks, tone, instruction }) {
+function buildPrompt({ method, profile, messages, draft, start, end, picks, tone, instruction }) {
   if (!METHODS.includes(method)) throw new Error(`Unknown method: ${method}`);
   const meanings = Object.entries(profile?.meanings ?? {});
   const values = {

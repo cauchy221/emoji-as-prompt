@@ -45,7 +45,7 @@ export default function Onboarding({ initial, onDone }) {
             <p>Change how your message sounds by picking emoji. More emoji, stronger tone. Mix them to blend.</p>
             <ol className="how">
               <li><b>1</b>Select the words you want to change</li>
-              <li><b>2</b>Tap emoji in the ✨ row</li>
+              <li><b>2</b>Tap emoji in the ✨ row, or + for all emoji</li>
               <li><b>3</b>Check the preview, then tap ✓</li>
             </ol>
           </>

@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { restyle } from './server/restyle.js';
-import { saveResults } from './study/save.js';
+import { studyApi } from './study/api.js';
 
 // Adds POST /api/restyle to the dev server. Claude is called from here,
 // so the API key stays on your computer and never reaches the browser.
@@ -26,5 +26,11 @@ function restyleApi() {
 }
 
 export default defineConfig({
-  plugins: [react(), restyleApi(), saveResults()],
+  plugins: [react(), restyleApi(), studyApi()],
+  server: {
+    // Lets people open the study through an ngrok link.
+    allowedHosts: ['.ngrok-free.app', '.ngrok-free.dev'],
+    // Files the server must never hand out: Vite's defaults, plus study results (they hold names) and PDFs.
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '*.jsonl', '*.pdf'] },
+  },
 });
